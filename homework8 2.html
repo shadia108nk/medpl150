@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A New Friend at the Café | Shadia Kalam</title>
+<style>
+  body { font-family: Georgia, serif; max-width: 42rem; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.6; font-size: 1.15rem; }
+  h1 { line-height: 1.2; }
+  img.scene { width: 100%; height: auto; border: 2px solid #333; border-radius: .4rem; }
+  .choices { margin: 1.5rem 0; }
+  .choices button, .restart { display: block; width: 100%; text-align: left; font: inherit; padding: .8rem 1rem; margin: .6rem 0; border: 2px solid #333; border-radius: .4rem; background: #fff; color: #111; cursor: pointer; }
+  .choices button:hover, .restart:hover { background: #eee; }
+  .choices button:focus-visible, .restart:focus-visible { outline: 3px solid #2f4bd8; outline-offset: 2px; }
+  .ending { font-weight: bold; }
+  .tracker { color: #555; font-size: .95rem; }
+</style>
+</head>
+<body>
+<p><a href="index.html">Back to Home</a></p>
+<main id="game" aria-live="polite"></main>
+
+<script>
+// Each choice: [label, next scene, study points, friend points, met the stranger?]
+var scenes = {
+  title: {
+    title: "A New Friend at the Café",
+    img: ["cafe", "A cozy café on a rainy evening with a window, hanging lamps and a table"],
+    text: ["You go into a café hoping to study for a big test tomorrow. But you just might make a new friend.",
+           "Your choices will change how the night ends. There are 3 different endings to find."],
+    choices: [["Start Game", "start"]]
+  },
+  start: {
+    title: "The Café",
+    img: ["cafe", "A cozy café on a rainy evening with a window, hanging lamps and a table"],
+    text: ["It is raining, and the test is tomorrow morning. You still have three chapters left to review.",
+           "The café is warm and smells like coffee. Two tables are open. Where do you sit?"],
+    choices: [["The quiet table by the window", "order", 1, 0],
+              ["The table near the counter, where it is warm and busy", "order", 0, 1]]
+  },
+  order: {
+    title: "At the Counter",
+    img: ["counter", "A café counter with an espresso machine, a menu board and a cup"],
+    text: ["The barista smiles and asks what you would like.",
+           "You are tired, and you are nervous about the test."],
+    choices: [["Order a big coffee and get right to studying", "ask", 1, 0],
+              ["Order a tea and tell the barista about your test", "ask", 0, 1]]
+  },
+  ask: {
+    title: "A Question",
+    img: ["table", "A table with open notebooks and a cup of coffee"],
+    text: ["An hour passes. You are deep into chapter one when someone stops at your table.",
+           "“Hi! Is it okay if I sit with you? Everywhere else is full.”"],
+    choices: [["Say yes", "sits", 0, 1, true], ["Say no", "offended", 1, -1]]
+  },
+  sits: {
+    title: "Someone Sits Down",
+    img: ["duo", "Two people at a café table with cups, a notebook and a speech bubble"],
+    text: ["You say yes, and the person sits down across from you. They smile and unpack their things.",
+           "What do you do?"],
+    choices: [["Start a conversation", "chat", -1, 1], ["Open your notes and say nothing", "late", 1, 0]]
+  },
+  chat: {
+    title: "A Good Conversation",
+    img: ["duo", "Two people at a café table with cups, a notebook and a speech bubble"],
+    text: ["You and the person chat for a while. They are funny, and you have more in common than you expected.",
+           "Your notes are still closed, but you are glad you said yes."],
+    choices: [["Pull your notes back out", "late", 1, 0], ["Keep talking a little longer", "late", 0, 1]]
+  },
+  offended: {
+    title: "Not Tonight",
+    img: ["table", "A table with open notebooks and a cup of coffee"],
+    text: ["You say no. The person looks a bit offended, then walks away and sits somewhere else.",
+           "It is quiet again, but you feel a little bad. You go back to your notes."],
+    choices: [["Keep studying", "late", 0, 0]]
+  },
+  late: {
+    title: "A Hard Chapter",
+    img: ["night", "A café window at night with a wall clock, a table and notebooks"],
+    text: function (s) {
+      return ["It is almost nine, and you reach chapter three. It is much harder than the others, and nothing makes sense.",
+              s.met ? "The person across from you looks over and notices that you are stuck."
+                    : "You look around. The café is nearly empty, and you feel stuck."];
+    },
+    choices: function (s) {
+      return s.met
+        ? [["Ask the person for help", "last", 1, 1], ["Figure it out alone", "last", 1, 0]]
+        : [["Ask the barista for a refill and take a short break", "last", 0, 1], ["Push through on your own", "last", 1, 0]];
+    }
+  },
+  last: {
+    title: "Closing Time",
+    img: ["night", "A café window at night with a wall clock, a table and notebooks"],
+    text: ["The barista tells you the café closes in one hour.",
+           "You have time for one more thing before the test is tomorrow."],
+    choices: [["Do one last full review of your notes", "result", 2, 0], ["Relax for a bit and enjoy the evening", "result", 0, 1]]
+  },
+  end1: { ending: 1, title: "Study Buddies",
+    img: ["end_good", "A paper with the score 100 and a star, next to two coffee cups"],
+    text: function (s) { return [
+      "You leave the café feeling ready, and with a new friend to text.",
+      "The next day you pass the test with a 100. You tell your new friend, and they celebrate with you."]; } },
+  end2: { ending: 2, title: "Focused",
+    img: ["end_focus", "A paper marked PASS next to headphones and a cup of coffee"],
+    text: function (s) { return [
+      "You studied hard and kept your focus all night.",
+      "You pass the test" + (s.F < 0 ? ", but you still think about the person you turned away. Maybe next time you will say yes."
+                                    : ", but you leave the café without making a new friend.")]; } },
+  end3: { ending: 3, title: "Lost Track of Time",
+    img: ["end_fail", "A test paper with the score 52 next to two coffee cups"],
+    text: function (s) { return [
+      "You left the café without finishing your review, and the test did not go well. You failed.",
+      s.F >= 2 ? "But you made a new friend, and they promise to study with you next time."
+               : "You promise yourself that next time, you will study first."]; } }
+};
+
+var found = {};
+var state;
+var game = document.getElementById("game");
+
+function resolve(v) { return typeof v === "function" ? v(state) : v; }
+
+function go(id, choice) {
+  if (choice) {
+    state.S += choice[2] || 0;
+    state.F += choice[3] || 0;
+    if (choice[4]) state.met = true;
+  }
+  if (id === "result") {
+    id = state.S >= 3 ? (state.F >= 2 ? "end1" : "end2") : "end3";
+  }
+  show(id);
+}
+
+function show(id) {
+  var s = scenes[id];
+  var html = "";
+  html += "<img class='scene' src='images/story_" + s.img[0] + ".svg' alt='" + s.img[1] + "'>";
+  html += "<h1 tabindex='-1'>" + s.title + "</h1>";
+  resolve(s.text).forEach(function (p) { html += "<p>" + p + "</p>"; });
+  if (s.ending) {
+    found[s.ending] = true;
+    html += "<p class='ending'>Ending " + s.ending + " of 3</p>";
+    html += "<p class='tracker'>Endings found: " + Object.keys(found).length + " of 3</p>";
+    html += "<button class='restart' data-restart='1'>Play Again</button>";
+  } else {
+    html += "<div class='choices'>";
+    resolve(s.choices).forEach(function (c, i) {
+      html += "<button data-next='" + c[1] + "' data-i='" + i + "'>" + c[0] + "</button>";
+    });
+    html += "</div>";
+  }
+  game.innerHTML = html;
+  game.querySelector("h1").focus();
+  current = id;
+}
+
+var current = "title";
+game.addEventListener("click", function (e) {
+  var b = e.target.closest("button");
+  if (!b) return;
+  if (b.getAttribute("data-restart")) { state = { S: 0, F: 0, met: false }; show("title"); return; }
+  var s = scenes[current];
+  var choice = resolve(s.choices)[Number(b.getAttribute("data-i"))];
+  go(choice[1], choice);
+});
+
+state = { S: 0, F: 0, met: false };
+show("title");
+</script>
+</body>
+</html>
